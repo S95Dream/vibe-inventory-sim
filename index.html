@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>電商安全庫存與補貨點互動模擬器</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+            background-color: #F1F5F9;
+            color: #0F172A;
+            padding: 24px 16px;
+            line-height: 1.6;
+        }
+        .app {
+            max-width: 820px;
+            margin: 0 auto;
+            background: #FFFFFF;
+            border-radius: 14px;
+            padding: 28px 32px;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+        }
+        header {
+            border-bottom: 2px solid #E2E8F0;
+            padding-bottom: 16px;
+            margin-bottom: 22px;
+        }
+        .tag {
+            display: inline-block;
+            background: #E0F2FE;
+            color: #0369A1;
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 999px;
+            margin-bottom: 8px;
+        }
+        h1 { font-size: 1.65rem; color: #0F172A; }
+        .subtitle { color: #475569; font-size: 0.98rem; margin-top: 4px; }
+
+        .status-banner {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 18px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 700;
+            border: 1.5px solid transparent;
+        }
+        .st-safe { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; }
+        .st-warn { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+        .st-danger { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
+
+        .meter-wrap {
+            background: #E2E8F0;
+            height: 16px;
+            border-radius: 999px;
+            overflow: hidden;
+            margin: 10px 0 22px;
+        }
+        .meter-bar {
+            height: 100%;
+            width: 50%;
+            background: #10B981;
+            transition: width 0.25s ease, background-color 0.25s ease;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+        .metric-card {
+            background: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            border-radius: 10px;
+            padding: 14px;
+            text-align: center;
+        }
+        .metric-label { font-size: 0.85rem; color: #475569; }
+        .metric-val { font-size: 1.5rem; font-weight: 800; color: #1E3A8A; margin-top: 4px; }
+        .metric-hint { font-size: 0.78rem; color: #64748B; margin-top: 2px; }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .input-box {
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .input-box label {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 600;
+            font-size: 0.92rem;
+            margin-bottom: 6px;
+        }
+        .input-box input[type="number"] {
+            width: 100%;
+            padding: 7px 10px;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+        .input-box input[type="range"] {
+            width: 100%;
+            margin-top: 8px;
+            cursor: pointer;
+        }
+
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+        button {
+            border: none;
+            border-radius: 8px;
+            padding: 10px 15px;
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.15s;
+        }
+        button:hover { opacity: 0.9; }
+        .btn-primary { background: #2563EB; color: #FFF; }
+        .btn-amber { background: #D97706; color: #FFF; }
+        .btn-purple { background: #7C3AED; color: #FFF; }
+        .btn-green { background: #059669; color: #FFF; }
+        .btn-gray { background: #E2E8F0; color: #1E293B; }
+
+        .log-box {
+            background: #0F172A;
+            color: #E2E8F0;
+            border-radius: 10px;
+            padding: 14px 18px;
+            font-size: 0.88rem;
+            max-height: 160px;
+            overflow-y: auto;
+        }
+        .log-box h3 { font-size: 0.92rem; color: #93C5FD; margin-bottom: 8px; }
+        .log-list { list-style: none; }
+        .log-list li { padding: 3px 0; border-bottom: 1px dashed #1E293B; }
+
+        @media (max-width: 640px) {
+            .metrics, .controls-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header>
+            <span class="tag">電商倉儲與營運互動模擬器</span>
+            <h1>安全庫存與補貨點（ROP）沙盤推演</h1>
+            <p class="subtitle">調整參數或模擬突發事件，觀察庫存水位與補貨警戒線的即時變化。</p>
+        </header>
+
+        <div id="status-banner" class="status-banner st-safe">
+            <span id="status-text">狀態：庫存充足（高於補貨點）</span>
+            <span id="status-action">目前無需叫貨</span>
+        </div>
+
+        <div class="meter-wrap" title="目前庫存相對上限比例">
+            <div id="meter-bar" class="meter-bar"></div>
+        </div>
+
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-label">再訂購點（ROP）</div>
+                <div id="rop-val" class="metric-val">70 件</div>
+                <div class="metric-hint">(日均銷量 × 進貨天數) + 安全庫存</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">安全庫存底線</div>
+                <div id="ss-display" class="metric-val">20 件</div>
+                <div class="metric-hint">防範爆單與延遲的緩衝水位</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">預估可撐天數</div>
+                <div id="days-val" class="metric-val">12.0 天</div>
+                <div class="metric-hint">依目前現有庫存與日均銷量估算</div>
+            </div>
+        </div>
+
+        <div class="controls-grid">
+            <div class="input-box">
+                <label><span>目前現有庫存</span><span id="lbl-stock">120 件</span></label>
+                <input type="number" id="stock" min="0" max="500" value="120">
+                <input type="range" id="stock-range" min="0" max="300" value="120">
+            </div>
+            <div class="input-box">
+                <label><span>每日平均銷量</span><span id="lbl-daily">10 件/天</span></label>
+                <input type="number" id="daily" min="1" max="200" value="10">
+                <input type="range" id="daily-range" min="1" max="80" value="10">
+            </div>
+            <div class="input-box">
+                <label><span>供應商進貨天數</span><span id="lbl-lead">5 天</span></label>
+                <input type="number" id="lead" min="1" max="30" value="5">
+                <input type="range" id="lead-range" min="1" max="20" value="5">
+            </div>
+            <div class="input-box">
+                <label><span>安全庫存設定</span><span id="lbl-ss">20 件</span></label>
+                <input type="number" id="ss" min="0" max="200" value="20">
+                <input type="range" id="ss-range" min="0" max="100" value="20">
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn-primary" onclick="simulateDay()">📦 模擬今日出貨</button>
+            <button class="btn-amber" onclick="promoSurge()">🔥 促銷爆單（銷量 ×2）</button>
+            <button class="btn-purple" onclick="delayLead()">🚚 廠商延遲（進貨 +2 天）</button>
+            <button class="btn-green" onclick="restock()">📥 一鍵補貨（+100 件）</button>
+            <button class="btn-gray" onclick="resetSim()">↺ 重置預設</button>
+        </div>
+
+        <div class="log-box">
+            <h3>模擬事件紀錄</h3>
+            <ul id="log-list" class="log-list">
+                <li>初始化完成：現有庫存 120 件，再訂購點為 70 件。</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const els = {
+            stock: document.getElementById('stock'),
+            stockRange: document.getElementById('stock-range'),
+            daily: document.getElementById('daily'),
+            dailyRange: document.getElementById('daily-range'),
+            lead: document.getElementById('lead'),
+            leadRange: document.getElementById('lead-range'),
+            ss: document.getElementById('ss'),
+            ssRange: document.getElementById('ss-range'),
+            lblStock: document.getElementById('lbl-stock'),
+            lblDaily: document.getElementById('lbl-daily'),
+            lblLead: document.getElementById('lbl-lead'),
+            lblSs: document.getElementById('lbl-ss'),
+            ropVal: document.getElementById('rop-val'),
+            ssDisplay: document.getElementById('ss-display'),
+            daysVal: document.getElementById('days-val'),
+            banner: document.getElementById('status-banner'),
+            statusText: document.getElementById('status-text'),
+            statusAction: document.getElementById('status-action'),
+            meterBar: document.getElementById('meter-bar'),
+            logList: document.getElementById('log-list')
+        };
+
+        function addLog(msg) {
+            const li = document.createElement('li');
+            li.textContent = `• ${msg}`;
+            els.logList.prepend(li);
+        }
+
+        function syncInputs(numEl, rangeEl) {
+            numEl.addEventListener('input', () => {
+                rangeEl.value = Math.min(numEl.value, rangeEl.max);
+                render();
+            });
+            rangeEl.addEventListener('input', () => {
+                numEl.value = rangeEl.value;
+                render();
+            });
+        }
+
+        syncInputs(els.stock, els.stockRange);
+        syncInputs(els.daily, els.dailyRange);
+        syncInputs(els.lead, els.leadRange);
+        syncInputs(els.ss, els.ssRange);
+
+        function render() {
+            const stock = Math.max(0, Number(els.stock.value) || 0);
+            const daily = Math.max(1, Number(els.daily.value) || 1);
+            const lead = Math.max(1, Number(els.lead.value) || 1);
+            const ss = Math.max(0, Number(els.ss.value) || 0);
+
+            const rop = daily * lead + ss;
+            const daysLeft = (stock / daily).toFixed(1);
+
+            els.lblStock.textContent = `${stock} 件`;
+            els.lblDaily.textContent = `${daily} 件/天`;
+            els.lblLead.textContent = `${lead} 天`;
+            els.lblSs.textContent = `${ss} 件`;
+
+            els.ropVal.textContent = `${rop} 件`;
+            els.ssDisplay.textContent = `${ss} 件`;
+            els.daysVal.textContent = `${daysLeft} 天`;
+
+            const pct = Math.min(100, Math.round((stock / Math.max(rop * 1.6, 150)) * 100));
+            els.meterBar.style.width = `${pct}%`;
+
+            els.banner.className = 'status-banner';
+            if (stock <= ss) {
+                els.banner.classList.add('st-danger');
+                els.meterBar.style.backgroundColor = '#EF4444';
+                els.statusText.textContent = `狀態：已觸及或低於安全庫存（${stock} ≤ ${ss} 件）`;
+                els.statusAction.textContent = '⚠️ 缺貨高風險，需緊急調度或催貨';
+            } else if (stock <= rop) {
+                els.banner.classList.add('st-warn');
+                els.meterBar.style.backgroundColor = '#F59E0B';
+                els.statusText.textContent = `狀態：已達再訂購點警戒線（${stock} ≤ ${rop} 件）`;
+                els.statusAction.textContent = '🔔 建議立即向供應商下單補貨';
+            } else {
+                els.banner.classList.add('st-safe');
+                els.meterBar.style.backgroundColor = '#10B981';
+                els.statusText.textContent = `狀態：庫存充足（${stock} > 補貨點 ${rop} 件）`;
+                els.statusAction.textContent = '✅ 目前水位安全，正常出貨中';
+            }
+        }
+
+        function simulateDay() {
+            const daily = Math.max(1, Number(els.daily.value) || 1);
+            const prev = Math.max(0, Number(els.stock.value) || 0);
+            const shipped = Math.min(prev, daily);
+            const next = prev - shipped;
+            els.stock.value = next;
+            els.stockRange.value = Math.min(next, els.stockRange.max);
+            addLog(`模擬出貨 ${shipped} 件，剩餘庫存 ${next} 件。`);
+            render();
+        }
+
+        function promoSurge() {
+            const nextDaily = (Math.max(1, Number(els.daily.value) || 1)) * 2;
+            els.daily.value = nextDaily;
+            els.dailyRange.value = Math.min(nextDaily, els.dailyRange.max);
+            addLog(`觸發促銷爆單！日均銷量調整為 ${nextDaily} 件/天，補貨點隨之上修。`);
+            render();
+        }
+
+        function delayLead() {
+            const nextLead = (Math.max(1, Number(els.lead.value) || 1)) + 2;
+            els.lead.value = nextLead;
+            els.leadRange.value = Math.min(nextLead, els.leadRange.max);
+            addLog(`供應商交期延遲 +2 天，目前進貨天數為 ${nextLead} 天。`);
+            render();
+        }
+
+        function restock() {
+            const next = (Math.max(0, Number(els.stock.value) || 0)) + 100;
+            els.stock.value = next;
+            els.stockRange.value = Math.min(next, els.stockRange.max);
+            addLog(`執行一鍵補貨 +100 件，目前現有庫存為 ${next} 件。`);
+            render();
+        }
+
+        function resetSim() {
+            els.stock.value = 120; els.stockRange.value = 120;
+            els.daily.value = 10;  els.dailyRange.value = 10;
+            els.lead.value = 5;    els.leadRange.value = 5;
+            els.ss.value = 20;    els.ssRange.value = 20;
+            els.logList.innerHTML = '<li>已重置為預設值（庫存 120、日均銷量 10、進貨 5 天、安全庫存 20）。</li>';
+            render();
+        }
+
+        render();
+    </script>
+</body>
+</html>
